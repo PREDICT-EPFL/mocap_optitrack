@@ -39,7 +39,11 @@
 #include <tf2_ros/transform_broadcaster.h>
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
+// TODO: [Lyrical] geometry_msgs/Pose2D was removed in Lyrical; the pose2d topic is only built where it exists
+#if __has_include(<geometry_msgs/msg/pose2_d.hpp>)
 #include <geometry_msgs/msg/pose2_d.hpp>
+#define MOCAP_OPTITRACK_HAS_POSE2D
+#endif
 #include <nav_msgs/msg/odometry.hpp>
 
 #include <mocap_optitrack/version.h>
@@ -68,7 +72,9 @@ private:
 
   tf2_ros::TransformBroadcaster tfPublisher;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr posePublisher;
+#ifdef MOCAP_OPTITRACK_HAS_POSE2D
   rclcpp::Publisher<geometry_msgs::msg::Pose2D>::SharedPtr pose2dPublisher;
+#endif
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odomPublisher;
 };
 

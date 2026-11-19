@@ -28,14 +28,21 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 #include <mocap_optitrack/rigid_body_publisher.h>
+// TODO: [Lyrical] tf2 removed the .h headers (.hpp since Jazzy); keep .h for the Humble Radxas
+#if __has_include(<tf2/LinearMath/Quaternion.hpp>)
+#include <tf2/LinearMath/Quaternion.hpp>
+#include <tf2/LinearMath/Transform.hpp>
+#include <tf2/LinearMath/Vector3.hpp>
+#include <tf2/utils.hpp>
+#else
 #include <tf2/LinearMath/Quaternion.h>
 #include <tf2/LinearMath/Transform.h>
 #include <tf2/LinearMath/Vector3.h>
 #include <tf2/utils.h>
+#endif
 
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
-#include <geometry_msgs/msg/pose2_d.hpp>
 #include <nav_msgs/msg/odometry.h>
 #include <vector>
 
@@ -116,8 +123,15 @@ RigidBodyPublisher::RigidBodyPublisher(rclcpp::Node::SharedPtr &node,
   if (config.publishPose)
     posePublisher = node->create_publisher<geometry_msgs::msg::PoseStamped>(config.poseTopicName, 1000);
 
+#ifdef MOCAP_OPTITRACK_HAS_POSE2D
   if (config.publishPose2d)
     pose2dPublisher = node->create_publisher<geometry_msgs::msg::Pose2D>(config.pose2dTopicName, 1000);
+#else
+  // TODO: [Lyrical] no geometry_msgs/Pose2D, use the pose topic instead
+  if (config.publishPose2d)
+    RCLCPP_WARN(node->get_logger(), "pose2d topic '%s' ignored: geometry_msgs/Pose2D does not exist in this "
+      "ROS distribution, use the pose topic instead", config.pose2dTopicName.c_str());
+#endif
 
   if (config.publishOdom)
     odomPublisher = node->create_publisher<nav_msgs::msg::Odometry>(config.odomTopicName, 1000);
@@ -187,6 +201,7 @@ void RigidBodyPublisher::publish(rclcpp::Time const& time, RigidBody const& body
     odomPublisher->publish(odom);
   }
   // publish 2D pose
+#ifdef MOCAP_OPTITRACK_HAS_POSE2D
   if (config.publishPose2d)
   {
     geometry_msgs::msg::Pose2D pose2d;
@@ -195,6 +210,7 @@ void RigidBodyPublisher::publish(rclcpp::Time const& time, RigidBody const& body
     pose2d.theta = tf2::getYaw(q);
     pose2dPublisher->publish(pose2d);
   }
+#endif
 
   if (config.publishTf)
   {
