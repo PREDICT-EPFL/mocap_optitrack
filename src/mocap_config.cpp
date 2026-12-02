@@ -85,6 +85,12 @@ namespace rosparam
     const std::string EnableTfPublisher = "tf";
     const std::string ChildFrameId = "child_frame_id";
     const std::string ParentFrameId = "parent_frame_id";
+    const std::string HealthTopicName = "health";
+    const std::string HealthExpectedMarkers = "health_expected_markers";
+    const std::string HealthMinMarkers = "health_min_markers";
+    const std::string HealthMaxMeanError = "health_max_mean_error";
+    const std::string HealthMaxResidual = "health_max_residual";
+    const std::string HealthMinFramesSinceLost = "health_min_frames_since_lost";
   }
 }
 
@@ -253,6 +259,26 @@ void NodeConfiguration::fromRosParam(
     else
     {
       publisherConfig.publishTf = true;
+    }
+
+    publisherConfig.publishHealth = node->get_parameter(
+      prefix + "." + rosparam::keys::HealthTopicName, publisherConfig.healthTopicName);
+    if (publisherConfig.publishHealth)
+    {
+      node->get_parameter(prefix + "." + rosparam::keys::HealthExpectedMarkers,
+                          publisherConfig.healthExpectedMarkers);
+      node->get_parameter(prefix + "." + rosparam::keys::HealthMinMarkers, publisherConfig.healthMinMarkers);
+      node->get_parameter(prefix + "." + rosparam::keys::HealthMaxMeanError, publisherConfig.healthMaxMeanError);
+      node->get_parameter(prefix + "." + rosparam::keys::HealthMaxResidual, publisherConfig.healthMaxResidual);
+      node->get_parameter(prefix + "." + rosparam::keys::HealthMinFramesSinceLost,
+                          publisherConfig.healthMinFramesSinceLost);
+      RCLCPP_INFO(node->get_logger(),
+        "Body %d: health on '%s' (expected markers %d, min markers %d, max mean error %.4f m, "
+        "max residual %.4f m, min frames since lost %d)",
+        publisherConfig.rigidBodyId, publisherConfig.healthTopicName.c_str(),
+        publisherConfig.healthExpectedMarkers, publisherConfig.healthMinMarkers,
+        publisherConfig.healthMaxMeanError, publisherConfig.healthMaxResidual,
+        publisherConfig.healthMinFramesSinceLost);
     }
 
     pubConfigs.push_back(publisherConfig);

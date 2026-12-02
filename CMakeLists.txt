@@ -19,6 +19,7 @@ find_package(rosidl_default_generators REQUIRED)
 
 set(msg_files
 	"msg/PointArrayStamped.msg"
+	"msg/RigidBodyHealth.msg"
 )
 
 rosidl_generate_interfaces(${PROJECT_NAME}
