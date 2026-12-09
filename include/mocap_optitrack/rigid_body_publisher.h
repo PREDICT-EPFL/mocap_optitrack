@@ -45,6 +45,7 @@
 #define MOCAP_OPTITRACK_HAS_POSE2D
 #endif
 #include <nav_msgs/msg/odometry.hpp>
+#include <mocap_optitrack/msg/rigid_body_health.hpp>
 
 #include <mocap_optitrack/version.h>
 #include <mocap_optitrack/data_model.h>
@@ -62,13 +63,18 @@ public:
     PublisherConfiguration const& config);
   ~RigidBodyPublisher();
   void publish(rclcpp::Time const& time, RigidBody const&, rclcpp::Logger);
+  void publishHealth(rclcpp::Time const& time, RigidBody const&,
+                     std::vector<LabeledMarker> const& markers, int frameNumber);
 
 private:
+  rclcpp::Time syncedStamp(rclcpp::Time const& time, RigidBody const& body, rclcpp::Logger* logger);
+
   PublisherConfiguration config;
 
   Version coordinatesVersion;
 
-  double timeDifference;	//For syncing optitrack clock to ROS clock
+  double timeDifference = 0;	//For syncing optitrack clock to ROS clock
+  uint32_t framesSinceLost = 0;
 
   tf2_ros::TransformBroadcaster tfPublisher;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr posePublisher;
@@ -76,6 +82,7 @@ private:
   rclcpp::Publisher<geometry_msgs::msg::Pose2D>::SharedPtr pose2dPublisher;
 #endif
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odomPublisher;
+  rclcpp::Publisher<mocap_optitrack::msg::RigidBodyHealth>::SharedPtr healthPublisher;
 };
 
 /// \brief Dispatches RigidBody data to the correct publisher.
@@ -89,7 +96,8 @@ public:
     RigidBodyPublishDispatcher(rclcpp::Node::SharedPtr &node, 
         Version const& natNetVersion, 
         PublisherConfigurations const& configs);
-    void publish(rclcpp::Time const& time, std::vector<RigidBody> const& rigidBodies, rclcpp::Logger logger);
+    void publish(rclcpp::Time const& time, std::vector<RigidBody> const& rigidBodies,
+                 std::vector<LabeledMarker> const& labeledMarkers, int frameNumber, rclcpp::Logger logger);
 };
 
 } // namespace

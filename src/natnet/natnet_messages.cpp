@@ -60,11 +60,9 @@ namespace utilities
 
   void decode_marker_id(int sourceID, int& pOutEntityID, int& pOutMemberID)
   {
-      if (pOutEntityID)
-          pOutEntityID = sourceID >> 16;
-
-      if (pOutMemberID)
-          pOutMemberID = sourceID & 0x0000ffff;
+      // references, always written (the SDK version checks pointers; checking the values here left both at 0)
+      pOutEntityID = sourceID >> 16;
+      pOutMemberID = sourceID & 0x0000ffff;
   }
 
   // Funtion that assigns a time code values to 5 variables passed as arguments

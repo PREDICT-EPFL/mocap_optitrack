@@ -45,6 +45,7 @@
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav_msgs/msg/odometry.h>
 #include <vector>
+#include <algorithm>
 
 namespace mocap_optitrack
 {
@@ -136,6 +137,9 @@ RigidBodyPublisher::RigidBodyPublisher(rclcpp::Node::SharedPtr &node,
   if (config.publishOdom)
     odomPublisher = node->create_publisher<nav_msgs::msg::Odometry>(config.odomTopicName, 1000);
 
+  if (config.publishHealth)
+    healthPublisher = node->create_publisher<mocap_optitrack::msg::RigidBodyHealth>(config.healthTopicName, 1000);
+
   // Motive 1.7+ uses a new coordinate system
   // natNetVersion = (natNetVersion >= Version("1.7"));
   coordinatesVersion = natNetVersion;
@@ -162,24 +166,7 @@ void RigidBodyPublisher::publish(rclcpp::Time const& time, RigidBody const& body
   geometry_msgs::msg::PoseStamped pose = utilities::getRosPose(body, coordinatesVersion);
   nav_msgs::msg::Odometry odom =  utilities::getRosOdom(body, coordinatesVersion);
 
-  double curTimeDifference = time.seconds() - body.trackTimestamp;
-
-  // If timeDifference is 0 it has not yet been set
-  if (timeDifference == 0){
-    RCLCPP_INFO(logger, "Initial clock sync: %.0f seconds", curTimeDifference);
-    timeDifference = curTimeDifference;
-  }
-
-  // Clock sync can be improved if the current timeDifference is the lowest seen
-  if (curTimeDifference < timeDifference){
-    RCLCPP_INFO(logger, "Improving clock sync by %.5f seconds", timeDifference - curTimeDifference);
-    timeDifference = curTimeDifference;
-  }
-
-  // Calculate correct timestamp using time difference
-  double corStamp = body.trackTimestamp + timeDifference;
-
-  auto corrected_time = rclcpp::Time((int)corStamp, (corStamp-floor(corStamp)) * 1000000000 );
+  auto corrected_time = syncedStamp(time, body, &logger);
   pose.header.stamp = corrected_time;
   odom.header.stamp = corrected_time;
 
@@ -231,6 +218,71 @@ void RigidBodyPublisher::publish(rclcpp::Time const& time, RigidBody const& body
 }
 
 
+rclcpp::Time RigidBodyPublisher::syncedStamp(rclcpp::Time const& time, RigidBody const& body,
+                                              rclcpp::Logger* logger)
+{
+  double curTimeDifference = time.seconds() - body.trackTimestamp;
+
+  // If timeDifference is 0 it has not yet been set
+  if (timeDifference == 0){
+    if (logger) RCLCPP_INFO(*logger, "Initial clock sync: %.0f seconds", curTimeDifference);
+    timeDifference = curTimeDifference;
+  }
+
+  // Clock sync can be improved if the current timeDifference is the lowest seen
+  if (curTimeDifference < timeDifference){
+    if (logger) RCLCPP_INFO(*logger, "Improving clock sync by %.5f seconds", timeDifference - curTimeDifference);
+    timeDifference = curTimeDifference;
+  }
+
+  // Calculate correct timestamp using time difference
+  double corStamp = body.trackTimestamp + timeDifference;
+  return rclcpp::Time((int)corStamp, (corStamp-floor(corStamp)) * 1000000000 );
+}
+
+void RigidBodyPublisher::publishHealth(rclcpp::Time const& time, RigidBody const& body,
+                                       std::vector<LabeledMarker> const& markers, int frameNumber)
+{
+  framesSinceLost = body.isTrackingValid ? framesSinceLost + 1 : 0;
+  if (!config.publishHealth)
+  {
+    return;
+  }
+
+  mocap_optitrack::msg::RigidBodyHealth msg;
+  // ponytail: only syncs the clock, logging stays with the pose path to avoid duplicate messages
+  msg.header.stamp = syncedStamp(time, body, nullptr);
+  msg.header.frame_id = config.parentFrameId;
+  msg.body_id = body.bodyId;
+  msg.frame_number = frameNumber;
+  msg.tracking_valid = body.isTrackingValid;
+  msg.markers_expected = config.healthExpectedMarkers;
+  msg.mean_error = body.meanMarkerError;
+  msg.frames_since_lost = framesSinceLost;
+
+  int seen = 0;
+  float maxResidual = 0;
+  for (auto const& m : markers)
+  {
+    if (m.modelId == body.bodyId && !m.bOccluded)
+    {
+      seen++;
+      maxResidual = std::max(maxResidual, m.residual);
+    }
+  }
+  msg.markers_seen = seen;
+  msg.max_residual = maxResidual;
+
+  msg.healthy = body.isTrackingValid
+    && body.meanMarkerError <= config.healthMaxMeanError
+    && seen >= config.healthMinMarkers
+    && maxResidual <= config.healthMaxResidual
+    && framesSinceLost >= (uint32_t)config.healthMinFramesSinceLost;
+
+  healthPublisher->publish(msg);
+}
+
+
 RigidBodyPublishDispatcher::RigidBodyPublishDispatcher(
   rclcpp::Node::SharedPtr &node, 
   Version const& natNetVersion,
@@ -246,6 +298,8 @@ RigidBodyPublishDispatcher::RigidBodyPublishDispatcher(
 void RigidBodyPublishDispatcher::publish(
   rclcpp::Time const& time,
   std::vector<RigidBody> const& rigidBodies,
+  std::vector<LabeledMarker> const& labeledMarkers,
+  int frameNumber,
   rclcpp::Logger logger)
 {
   for (auto const& rigidBody : rigidBodies)
@@ -255,6 +309,7 @@ void RigidBodyPublishDispatcher::publish(
     if (iter != rigidBodyPublisherMap.end())
     {
       (*iter->second).publish(time, rigidBody, logger);
+      (*iter->second).publishHealth(time, rigidBody, labeledMarkers, frameNumber);
     }
   }
 }

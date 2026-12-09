@@ -72,6 +72,15 @@ struct PublisherConfiguration
   bool publishPose2d;
   bool publishOdom;
   bool publishTf;
+
+  // Tracking health topic (see msg/RigidBodyHealth.msg), enabled by the 'health' topic name
+  bool publishHealth = false;
+  std::string healthTopicName;
+  int healthExpectedMarkers = 0;          // only reported, 0 = unknown
+  int healthMinMarkers = 0;               // 0 = no marker-count requirement
+  double healthMaxMeanError = 0.005;      // [m]
+  double healthMaxResidual = 1.0;         // [m], 1 m = no requirement
+  int healthMinFramesSinceLost = 0;       // 0 = no requirement
 };
 
 typedef std::vector<PublisherConfiguration> PublisherConfigurations;

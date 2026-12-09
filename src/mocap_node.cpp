@@ -125,10 +125,13 @@ namespace mocap_optitrack
               // Maybe we got some data? If we did it would be in the form of one or more
               // rigid bodies in the data model
               const rclcpp::Time time = clock->now();
-              publishDispatcherPtr->publish(time, dataModel.dataFrame.rigidBodies, node->get_logger());
+              publishDispatcherPtr->publish(time, dataModel.dataFrame.rigidBodies,
+                                            dataModel.dataFrame.labeledMarkers, dataModel.frameNumber,
+                                            node->get_logger());
 
               // Additionally publish the free markers
-              freeMarkerPublisherPtr->publish(time, dataModel.dataFrame.labeledMarkers);
+              if (freeMarkerPublisherPtr)
+                freeMarkerPublisherPtr->publish(time, dataModel.dataFrame.labeledMarkers);
 
               oldFrameNumber = dataModel.frameNumber;
             }
